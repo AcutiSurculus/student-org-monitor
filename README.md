@@ -5,7 +5,7 @@ SIA101 (Systems Integration and Architecture) group project, Mandaue City Colleg
 A mobile-responsive web application that tracks student organization participation with a point system
 and shows each student's progress toward graduation awards (Leadership and Service).
 
-## Group
+## Group Espay
 
 | Role | Name |
 |---|---|
