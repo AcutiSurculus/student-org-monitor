@@ -1,0 +1,132 @@
+/* Base Mobile-First Setup */
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: 'Open Sans', sans-serif;
+}
+
+body {
+    background-color: #f4f7f6;
+    color: #333;
+    padding-bottom: 70px; /* Space for mobile bottom nav */
+}
+
+/* Container restricts width on laptops so it still looks like an app */
+.container {
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 15px;
+}
+
+/* Reusable Card Design */
+.card {
+    background-color: #ffffff;
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 15px;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+}
+
+.card h3 {
+    color: #003366; /* Deep official blue */
+    margin-bottom: 10px;
+    font-size: 1.1rem;
+}
+
+/* Machine Learning Progress Bar */
+.progress-bar-bg {
+    background-color: #e0e0e0;
+    border-radius: 8px;
+    height: 20px;
+    width: 100%;
+    overflow: hidden;
+}
+
+.progress-fill {
+    background-color: #f1c40f; /* Achievement Gold */
+    height: 100%;
+    width: 85%; /* This will be dynamic later */
+}
+
+/* Simple Button */
+.btn-primary {
+    background-color: #003366;
+    color: white;
+    border: none;
+    padding: 12px 15px;
+    border-radius: 8px;
+    width: 100%;
+    font-weight: bold;
+    cursor: pointer;
+    margin-top: 10px;
+}
+
+/* Form Input Styles */
+.form-group {
+    margin-bottom: 15px;
+    text-align: left;
+}
+
+.form-group label {
+    display: block;
+    margin-bottom: 5px;
+    font-weight: bold;
+    color: #003366;
+    font-size: 0.9rem;
+}
+
+.form-control {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    font-size: 1rem;
+}
+
+/* Secondary Button for Registration */
+.btn-secondary {
+    background-color: transparent;
+    color: #003366;
+    border: 2px solid #003366;
+    padding: 12px 15px;
+    border-radius: 8px;
+    width: 100%;
+    font-weight: bold;
+    cursor: pointer;
+    margin-top: 10px;
+}
+
+.text-center {
+    text-align: center;
+}
+
+/* Bottom Navigation Menu */
+.bottom-nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    background-color: #ffffff;
+    display: flex;
+    justify-content: space-around;
+    padding: 15px 0;
+    box-shadow: 0 -2px 10px rgba(0,0,0,0.1);
+    z-index: 1000;
+}
+
+.bottom-nav a {
+    color: #666;
+    text-decoration: none;
+    font-size: 0.9rem;
+    font-weight: bold;
+    text-align: center;
+}
+
+.bottom-nav a:hover, .bottom-nav a.active {
+    color: #003366; /* Deep blue for active tab */
+}
+
+.bottom-nav a.text-danger {
+    color: #c0392b; /* Red for logout */
+}
