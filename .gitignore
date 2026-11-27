@@ -1,0 +1,14 @@
+# Files uploaded by students (keep the folder and its .htaccess, not the uploads)
+uploads/*
+!uploads/.gitkeep
+!uploads/.htaccess
+
+# Editor and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local configuration and logs
+*.log
+.env

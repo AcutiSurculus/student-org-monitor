@@ -8,10 +8,11 @@
 </head>
 <body style="display: flex; align-items: center; min-height: 100vh; padding-bottom: 0;">
 
-<div class="container" style="width: 100%;">
+<div class="container auth-container" style="width: 100%;">
     
     <div class="text-center" style="margin-bottom: 25px;">
-        <h1 style="color: #003366; margin-bottom: 5px;">MCC Org Monitor</h1>
+        <img class="auth-brand-logo" src="assets/mcc-logo.png" alt="Mandaue City College logo">
+        <h1 style="color: var(--brand-navy); margin-bottom: 5px;">MCC Org Monitor</h1>
         <p style="color: #666;">Student Organizations Monitoring System</p>
     </div>
 
@@ -25,14 +26,14 @@
                 <label for="role">Login As</label>
                 <select id="role" name="role" class="form-control" required style="background-color: white;">
                     <option value="student">Student Member</option>
-                    <option value="adviser">President or Adviser</option>
+                    <option value="officer">President or Adviser</option>
                     <option value="admin">System Administrator</option>
                 </select>
             </div>
 
             <div class="form-group">
                 <label for="email">Email Address</label>
-                <input type="email" id="email" name="email" class="form-control" placeholder="example@mcc.edu.ph" required>
+                <input type="email" id="email" name="email" class="form-control" placeholder="example@mandauecitycollege.com" required>
             </div>
             
             <div class="form-group">
@@ -45,24 +46,35 @@
         
         <div style="margin-top: 25px; border-top: 1px solid #eee; padding-top: 20px;">
             <p style="font-size: 0.9rem; color: #666; margin-bottom: 10px;">Don't have an account yet?</p>
-            <button type="button" class="btn-secondary">Register New Account</button>
+            <button type="button" class="btn-secondary" onclick="window.location.href='register.html'">Register New Account</button>
         </div>
     </div>
     
 </div>
 
-<!-- Simple script to make the prototype redirect to the correct page -->
+<script src="assets/js/api.js"></script>
 <script>
-    document.getElementById('loginForm').addEventListener('submit', function(event) {
-        event.preventDefault(); 
-        let selectedRole = document.getElementById('role').value;
-        
-        if (selectedRole === 'student') {
-            window.location.href = 'dashboards/student.php';
-        } else if (selectedRole === 'adviser') {
-            window.location.href = 'dashboards/adviser.php';
-        } else if (selectedRole === 'admin') {
-            window.location.href = 'dashboards/admin.php';
+    // FRONTEND -> BACKEND: sends the form to POST api/session.php, then opens the dashboard for the role the server returns.
+    const form = document.getElementById('loginForm');
+    const msg = document.createElement('p');
+    msg.style.cssText = 'color: var(--brand-red); font-weight: bold; margin-top: 10px; font-size: 0.9rem;';
+    form.appendChild(msg);
+    Api.get('session.php').then(function (d) {   // already logged in? go straight to the dashboard
+        window.location.href = 'dashboards/' + d.user.role.toLowerCase() + '.html';
+    }).catch(function () {});
+    form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        msg.textContent = '';
+        try {
+            const data = await Api.post('session.php', {
+                email: document.getElementById('email').value,
+                password: document.getElementById('password').value,
+                role: document.getElementById('role').value
+            });
+            localStorage.setItem('activeDashboard', data.user.role.toLowerCase() + '.html');
+            window.location.href = 'dashboards/' + data.user.role.toLowerCase() + '.html';
+        } catch (err) {
+            msg.textContent = err.message;
         }
     });
 </script>

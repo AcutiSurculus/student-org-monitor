@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Register - MCC Org Monitor</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body style="display: flex; align-items: center; min-height: 100vh; padding-bottom: 0; padding-top: 0;">
+
+<div class="container auth-container" style="width: 100%;">
+    
+    <div class="text-center" style="margin-bottom: 25px;">
+        <img class="auth-brand-logo" src="assets/mcc-logo.png" alt="Mandaue City College logo">
+        <h1 style="color: var(--brand-navy); margin-bottom: 5px;">Join the System</h1>
+        <p style="color: #666;">Create your official MCC Org Monitor account</p>
+    </div>
+
+    <div class="card">
+       <form id="registerForm">
+            
+            <div class="form-group">
+                <label for="fullName">Full Name</label>
+                <input type="text" id="fullName" name="fullName" class="form-control" placeholder="Juan Dela Cruz" required>
+            </div>
+
+            <div class="form-group">
+                <label for="regEmail">School Email Address</label>
+                <input type="email" id="regEmail" name="regEmail" class="form-control" placeholder="example@mandauecitycollege.com" required>
+            </div>
+
+            <div class="form-group">
+                <label for="regRole">Requested Role</label>
+                <select id="regRole" name="regRole" class="form-control" required style="background-color: white;">
+                    <option value="student">Student Member</option>
+                    <option value="officer">Organization Officer</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="organization">Select Organization</label>
+                <select id="organization" name="organization" class="form-control" required style="background-color: white;">
+                    <option value="">Loading organizations...</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="regPassword">Create Password</label>
+                <input type="password" id="regPassword" name="regPassword" class="form-control" placeholder="Minimum 8 characters" required>
+            </div>
+            
+            <button type="submit" class="btn-primary" style="margin-top: 15px;">Create Account</button>
+        </form>
+        
+        <div class="text-center" style="margin-top: 20px;">
+            <a href="index.html" style="color: var(--brand-navy); text-decoration: none; font-size: 0.9rem; font-weight: bold;">Already have an account? Login here.</a>
+        </div>
+    </div>
+    
+</div>
+<script src="assets/js/api.js"></script>
+<script>
+    // FRONTEND -> BACKEND: organizations come from GET api/organizations.php, and the form is sent to POST api/users.php.
+    const orgSelect = document.getElementById('organization');
+    Api.get('organizations.php').then(function (d) {
+        orgSelect.innerHTML = d.organizations.filter(function (o) { return o.status === 'Active'; }).map(function (o) {
+            return '<option value="' + o.org_id + '">' + Api.esc(o.org_name) + '</option>';
+        }).join('');
+    }).catch(function () { orgSelect.innerHTML = '<option value="">Could not load organizations</option>'; });
+
+    document.getElementById('registerForm').addEventListener('submit', async function (event) {
+        event.preventDefault();
+        try {
+            const r = await Api.post('users.php', {
+                full_name: document.getElementById('fullName').value,
+                email: document.getElementById('regEmail').value,
+                role: document.getElementById('regRole').value === 'officer' ? 'Officer' : 'Student',
+                org_id: parseInt(orgSelect.value, 10),
+                password: document.getElementById('regPassword').value
+            });
+            alert('Registration submitted successfully!\n\nYour account is now pending approval from the System Administrator. You cannot log in until you are verified.');
+            window.location.href = 'index.html';
+        } catch (err) {
+            alert(err.message);
+        }
+    });
+</script>
+
+</body>
+</html>

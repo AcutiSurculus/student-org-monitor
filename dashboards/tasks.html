@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Org Monitor - MCC</title>
+    <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+   <nav class="top-nav">
+        <div style="display: flex; align-items: center;">
+            <a href="javascript:history.back()" style="color: white; text-decoration: none; margin-right: 15px; font-size: 1.2rem;">&#8592;</a>
+            <a class="nav-brand brand-lockup" href="#" onclick="window.location.href=localStorage.getItem('activeDashboard') || 'student.html'; return false;"><img class="brand-logo" src="../assets/mcc-logo.png" alt=""><span>MCC Org Monitor</span></a>
+        </div>
+        <div class="nav-links">
+            <a href="#" onclick="window.location.href=localStorage.getItem('activeDashboard') || 'student.html'">Dashboard</a>
+            <a href="tasks.html">Tasks</a>
+            <a href="#" class="notification-btn" id="navNotification">
+                🔔 <span class="badge" id="navBadge" style="display: none;">0</span>
+            </a>
+            <a href="../index.html" class="logout-btn" id="logoutBtn">Logout</a>
+        </div>
+    </nav>
+    <script src="../assets/js/api.js"></script>
+    <script src="../assets/js/nav.js"></script>
+
+<div class="container">
+    <div style="margin-bottom: 20px;">
+        <h2>Task Management</h2>
+        <p id="subtitle" style="color: #666;">Active assignments and submissions</p>
+    </div>
+    <p id="pageError" style="color: var(--brand-red); font-weight: bold;"></p>
+    <div id="taskList"><p style="color:#666;">Loading...</p></div>
+</div>
+
+<script>
+(async function () {
+    const user = await Api.requireUser(['Student', 'Officer']);
+    if (!user) return;
+    const list = document.getElementById('taskList');
+    const E = Api.esc;
+    const CONFIRM = ' It will be hidden from the system but kept in the database.';
+    const badge = function (text, bg, fg) {
+        return '<span style="background-color:' + bg + '; color:' + fg + '; padding: 3px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: bold;">' + text + '</span>';
+    };
+    const link = function (label, attrs, color) {
+        return '<button type="button" ' + attrs + ' style="background:none;border:none;cursor:pointer;font-weight:bold;font-size:0.85rem;color:' + (color || 'var(--brand-navy)') + ';">' + label + '</button>';
+    };
+    const opt = function (v, label, cur) { return '<option value="' + v + '"' + (Number(cur) === v ? ' selected' : '') + '>' + label + '</option>'; };
+
+    // ---------------- Student view ----------------
+    function studentCard(t) {
+        const s = t.submission_status;
+        let tag = badge('To do', '#eee', '#333'), body = '';
+        if (s === 'Pending') {
+            tag = badge('Pending', 'var(--brand-gold)', 'var(--brand-navy)');
+            body = '<p style="font-size:0.9rem;color:#555;">Waiting for adviser review.</p><p>' +
+                link('Edit link', 'data-s="edit" data-id="' + t.submission_id + '"') + ' ' +
+                link('Withdraw submission', 'data-s="del" data-id="' + t.submission_id + '"', 'var(--brand-red)') + '</p>';
+        } else if (s === 'Approved') {
+            tag = badge('Approved', '#26734d', '#fff');
+            body = '<p style="font-size:0.9rem;color:#555;">+' + t.points_awarded + ' points earned. Great job.</p>';
+        } else {
+            if (s === 'Rejected') tag = badge('Rejected', 'var(--brand-red)', '#fff');
+            body = '<form data-task="' + t.task_id + '">' +
+                '<div class="form-group"><label>Upload File (.psd, .png)</label><input type="file" name="file" class="form-control" accept=".psd,.png" style="padding: 8px;"></div>' +
+                '<div class="form-group"><label>Google Drive Link (Optional)</label><input type="url" name="drive_link" class="form-control" placeholder="https://drive.google.com/..."></div>' +
+                '<p class="msg" style="font-size:0.85rem;font-weight:bold;"></p>' +
+                '<button type="submit" class="btn-primary">' + (s === 'Rejected' ? 'Resubmit Assignment' : 'Submit Assignment') + '</button></form>';
+        }
+        return '<div class="card"' + (s === 'Approved' ? ' style="opacity:0.85;"' : '') + '><div style="display:flex;justify-content:space-between;align-items:flex-start;">' +
+            '<div><h3 style="margin-bottom:5px;">' + E(t.title) + '</h3><p style="font-size:0.85rem;color:var(--brand-red);font-weight:bold;">Due: ' +
+            E(t.due_date) + ' | ' + t.points + ' Points</p></div>' + tag + '</div>' +
+            '<p style="font-size:0.9rem;margin:10px 0 15px;color:#555;">' + E(t.description || '') + '</p>' + body + '</div>';
+    }
+
+    // ---------------- Officer view ----------------
+    function officerCard(t) {
+        const locked = t.approved > 0 ? ' disabled' : '';
+        return '<div class="card" data-card="' + t.task_id + '"><div style="display:flex;justify-content:space-between;align-items:flex-start;"><div><h3 style="margin-bottom:5px;">' + E(t.title) +
+            '</h3><p style="font-size:0.85rem;color:var(--brand-red);font-weight:bold;">Due: ' + E(t.due_date) + ' | ' + t.points + ' Points</p></div>' +
+            badge(t.approved + '/' + t.assigned + ' approved', 'var(--brand-navy)', '#fff') + '</div>' +
+            '<p style="font-size:0.9rem;margin-top:10px;color:#555;">' + E(t.description || '') + '</p>' +
+            '<p style="font-size:0.8rem;color:#666;margin-top:8px;">' + t.estimated_hours + ' h x skill ' + t.skill_multiplier + ' x impact ' + t.impact_multiplier + '</p>' +
+            '<p style="margin-top:8px;">' + link('Edit', 'data-t="edit" data-id="' + t.task_id + '"') + ' ' + link('Delete', 'data-t="del" data-id="' + t.task_id + '" data-name="' + E(t.title) + '"', 'var(--brand-red)') + '</p>' +
+            '<form class="editForm" data-id="' + t.task_id + '" style="display:none;margin-top:12px;border-top:1px solid #eee;padding-top:12px;">' +
+            '<div class="form-group"><label>Title</label><input name="title" class="form-control" maxlength="150" value="' + E(t.title) + '" required></div>' +
+            '<div class="form-group"><label>Description</label><textarea name="description" class="form-control" rows="3">' + E(t.description || '') + '</textarea></div>' +
+            '<div class="form-group"><label>Due Date</label><input name="due_date" type="date" class="form-control" value="' + E(t.due_date) + '" required></div>' +
+            '<div class="form-group"><label>Estimated Hours</label><input name="estimated_hours" type="number" min="0.5" max="100" step="0.5" class="form-control" value="' + t.estimated_hours + '"' + locked + ' required></div>' +
+            '<div class="form-group"><label>Skill Level</label><select name="skill_multiplier" class="form-control" style="background:white;"' + locked + '>' +
+            opt(1, 'General (1.0x)', t.skill_multiplier) + opt(1.25, 'Technical / Creative (1.25x)', t.skill_multiplier) + opt(1.5, 'Leadership (1.5x)', t.skill_multiplier) + '</select></div>' +
+            '<div class="form-group"><label>Impact</label><select name="impact_multiplier" class="form-control" style="background:white;"' + locked + '>' +
+            opt(1, 'Internal (1.0x)', t.impact_multiplier) + opt(1.25, 'Department (1.25x)', t.impact_multiplier) + opt(1.5, 'Campus-Wide (1.5x)', t.impact_multiplier) + '</select></div>' +
+            (t.approved > 0 ? '<p style="font-size:0.8rem;color:#666;">Hours and multipliers are locked because points were already awarded.</p>' : '') +
+            '<p class="msg" style="font-weight:bold;"></p><button type="submit" class="btn-primary">Save Changes</button></form></div>';
+    }
+
+    async function load() {
+        try {
+            const data = await Api.get('tasks.php');
+            if (user.role === 'Officer') document.getElementById('subtitle').textContent = 'Tasks of your organization (create new ones from your dashboard)';
+            list.innerHTML = data.tasks.length ? data.tasks.map(user.role === 'Officer' ? officerCard : studentCard).join('') : '<div class="card"><p style="color:#666;">No tasks yet.</p></div>';
+            document.getElementById('pageError').textContent = '';
+        } catch (err) { document.getElementById('pageError').textContent = err.message; }
+    }
+    async function act(fn) { try { await fn(); await load(); } catch (err) { alert(err.message); } }
+
+    list.addEventListener('click', function (e) {
+        const b = e.target.closest('button[data-s],button[data-t]'); if (!b) return;
+        const id = b.dataset.id;
+        if (b.dataset.s === 'edit') { const l = prompt('New https:// link to your work:'); if (l === null) return; act(function () { return Api.put('submissions.php?id=' + id, { action: 'edit', drive_link: l }); }); }
+        else if (b.dataset.s === 'del') { if (confirm('Withdraw this submission?' + CONFIRM)) act(function () { return Api.del('submissions.php?id=' + id); }); }
+        else if (b.dataset.t === 'edit') { const f = list.querySelector('.editForm[data-id="' + id + '"]'); f.style.display = f.style.display === 'none' ? 'block' : 'none'; }
+        else if (b.dataset.t === 'del') { if (confirm('Delete "' + b.dataset.name + '"?' + CONFIRM + ' Points already earned stay with the students.')) act(function () { return Api.del('tasks.php?id=' + id); }); }
+    });
+
+    list.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const form = e.target;
+        const msg = form.querySelector('.msg');
+        msg.style.color = '#666'; msg.textContent = 'Saving...';
+        try {
+            if (form.classList.contains('editForm')) {            // Officer: UPDATE task
+                const body = {};
+                new FormData(form).forEach(function (v, k) { body[k] = v; });
+                ['estimated_hours', 'skill_multiplier', 'impact_multiplier'].forEach(function (k) { if (k in body) body[k] = parseFloat(body[k]); });
+                const fields = form.querySelectorAll('[disabled]');           // locked fields are not sent
+                fields.forEach(function (f) { delete body[f.name]; });
+                await Api.put('tasks.php?id=' + form.dataset.id, body);
+            } else {                                              // Student: CREATE submission
+                const fd = new FormData(form);
+                fd.append('task_id', form.dataset.task);
+                if (!fd.get('file') || !fd.get('file').name) fd.delete('file');
+                await Api.upload('submissions.php', fd);
+            }
+            await load();
+        } catch (err) { msg.style.color = 'var(--brand-red)'; msg.textContent = err.message; }
+    });
+    load();
+})();
+</script>
+
+</body>
+</html>

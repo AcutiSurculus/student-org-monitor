@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Org Monitor - MCC</title>
+    <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+   <nav class="top-nav">
+        <div style="display: flex; align-items: center;">
+            <a href="javascript:history.back()" style="color: white; text-decoration: none; margin-right: 15px; font-size: 1.2rem;">&#8592;</a>
+            <a class="nav-brand brand-lockup" href="#" onclick="window.location.href=localStorage.getItem('activeDashboard') || 'student.html'; return false;"><img class="brand-logo" src="../assets/mcc-logo.png" alt=""><span>MCC Org Monitor</span></a>
+        </div>
+        <div class="nav-links">
+            <a href="#" onclick="window.location.href=localStorage.getItem('activeDashboard') || 'student.html'">Dashboard</a>
+            <a href="tasks.html">Tasks</a>
+            <a href="#" class="notification-btn" id="navNotification">
+                🔔 <span class="badge" id="navBadge" style="display: none;">0</span>
+            </a>
+            <a href="../index.html" class="logout-btn" id="logoutBtn">Logout</a>
+        </div>
+    </nav>
+
+    <script src="../assets/js/api.js"></script>
+    <script src="../assets/js/nav.js"></script>
+<!-- Hidden Popup Notification -->
+<div id="adminToast" class="toast-popup">
+    🔔 New account registration pending approval!
+</div>
+
+<div class="container">
+    <div style="margin-bottom: 20px;">
+        <h2>MCC Admin Portal</h2>
+        <p style="color: #666;">System Administrator View</p>
+    </div>
+    <p id="pageError" style="color: var(--brand-red); font-weight: bold;"></p>
+
+    <div class="card">
+        <h3>System Overview</h3>
+        <div style="display: flex; justify-content: space-between; margin-top: 15px;">
+            <div class="text-center"><h2 id="sStudents" style="color: var(--brand-navy);">-</h2><p style="font-size: 0.85rem;">Active Students</p></div>
+            <div class="text-center"><h2 id="sOrgs" style="color: var(--brand-navy);">-</h2><p style="font-size: 0.85rem;">Organizations</p></div>
+            <div class="text-center"><h2 id="sTasks" style="color: var(--brand-navy);">-</h2><p style="font-size: 0.85rem;">Tasks Done</p></div>
+        </div>
+        <p style="font-size:0.85rem;color:#666;margin-top:20px;"><strong>Share of Campus Points by Organization</strong></p>
+        <div id="shareBox" style="position:relative;height:260px;margin-top:15px;"><canvas id="orgShareChart" aria-label="chart"></canvas></div>
+    </div>
+
+    <div class="card">
+        <h3>Pending Account Approvals</h3>
+        <div id="pendingList"><p style="color:#666;">Loading...</p></div>
+    </div>
+
+    <div class="card">
+        <h3>Manage Users</h3>
+        <p style="font-size:0.85rem;color:#666;margin-bottom:10px;">Deleted users are hidden from the system but kept in the database (see Recycle Bin).</p>
+        <div id="userList"></div>
+    </div>
+
+    <div class="card">
+        <h3>Organization Management</h3>
+        <form id="orgForm" style="display:flex;gap:10px;margin-bottom:10px;">
+            <input id="newOrg" class="form-control" placeholder="New organization name" maxlength="100" required>
+            <button type="submit" class="btn-secondary" style="width:auto;padding:8px 14px;">+ Add</button>
+        </form>
+        <p id="orgMsg" style="font-weight:bold;"></p>
+        <div id="orgList" style="margin-top: 15px;"></div>
+    </div>
+
+    <div class="card">
+        <h3>Awards</h3>
+        <form id="awardForm" style="margin-bottom:10px;">
+            <div class="form-group"><input id="awName" class="form-control" placeholder="Award name" maxlength="100" required></div>
+            <div class="form-group"><input id="awPoints" type="number" min="1" max="100000" class="form-control" placeholder="Required points" required></div>
+            <div class="form-group"><input id="awDesc" class="form-control" placeholder="Description"></div>
+            <button type="submit" class="btn-secondary">+ Add Award</button>
+        </form>
+        <p id="awMsg" style="font-weight:bold;"></p>
+        <div id="awardList"></div>
+    </div>
+
+    <div class="card">
+        <h3>Recycle Bin</h3>
+        <p style="font-size:0.85rem;color:#666;margin-bottom:10px;">Deleted items are still stored in the database. Restore brings them back.</p>
+        <div id="binList"><p style="color:#666;">Loading...</p></div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="../assets/js/chart-component.js"></script>
+<script>
+(async function () {
+    const me = await Api.requireUser(['Admin']);
+    if (!me) return;
+    const $ = function (id) { return document.getElementById(id); };
+    const E = Api.esc;
+    let chart = null;
+    const CONFIRM = ' will be hidden from the system but kept in the database. You can restore it from the Recycle Bin.';
+    const line = function (inner) { return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid #eee;padding:8px 0;">' + inner + '</div>'; };
+    const btn = function (label, attrs, color) { return '<button ' + attrs + ' style="background:none;border:none;cursor:pointer;font-weight:bold;font-size:0.85rem;color:' + (color || 'var(--brand-navy)') + ';">' + label + '</button>'; };
+
+    async function loadAll() {
+        try {
+            const [stats, pending, users, orgs, awards, bin] = await Promise.all([
+                Api.get('stats.php'), Api.get('users.php'), Api.get('users.php?scope=all'),
+                Api.get('organizations.php'), Api.get('awards.php'), Api.get('recycle.php')
+            ]);
+            $('sStudents').textContent = stats.active_students;
+            $('sOrgs').textContent = stats.organizations;
+            $('sTasks').textContent = stats.tasks_done;
+
+            if (stats.pending_users > 0 && $('adminToast')) {
+                const t = $('adminToast');
+                t.textContent = '🔔 ' + stats.pending_users + ' account(s) pending approval!';
+                t.classList.add('show');
+                setTimeout(function () { t.classList.remove('show'); }, 5000);
+            }
+
+            $('pendingList').innerHTML = pending.pending.length ? pending.pending.map(function (u) {
+                return '<div style="border-bottom: 1px solid #eee; padding-bottom: 10px; margin-bottom: 10px;">' +
+                    '<p><strong>' + E(u.full_name) + '</strong> (' + E(u.email) + ')</p>' +
+                    '<p style="font-size: 0.85rem; color: #666;">Requested Role: ' + E(u.role) + ' - ' + E(u.org_name || '') + '</p>' +
+                    '<div style="display:flex;gap:10px;"><button class="btn-primary" data-act="approve" data-id="' + u.user_id + '" style="flex:1;padding:8px;">Verify Account</button>' +
+                    '<button class="btn-secondary" data-act="reject" data-id="' + u.user_id + '" style="flex:1;padding:8px;margin-top:10px;">Reject</button></div></div>';
+            }).join('') : '<p style="color:#666;">No pending accounts.</p>';
+
+            $('userList').innerHTML = users.users.map(function (u) {
+                const self = u.user_id === me.user_id || u.role === 'Admin';
+                return line('<span><strong>' + E(u.full_name) + '</strong><br><small style="color:#666;">' + E(u.email) + ' | ' + E(u.role) + ' | ' + E(u.org_name || 'No organization') + ' | ' + E(u.status) + '</small></span>' +
+                    '<span style="white-space:nowrap;">' + btn('Edit', 'data-u="edit" data-id="' + u.user_id + '" data-name="' + E(u.full_name) + '"') +
+                    (self ? '' : ' ' + btn(u.role === 'Student' ? 'Make Officer' : 'Make Student', 'data-u="role" data-id="' + u.user_id + '" data-role="' + (u.role === 'Student' ? 'Officer' : 'Student') + '"') +
+                    ' ' + btn('Delete', 'data-u="del" data-id="' + u.user_id + '" data-name="' + E(u.full_name) + '"', 'var(--brand-red)')) + '</span>');
+            }).join('');
+
+            $('orgList').innerHTML = orgs.organizations.map(function (o) {
+                const active = o.status === 'Active';
+                return line('<span>' + E(o.org_name) + ' <small style="color:#666;">(' + o.total_points + ' pts, ' + o.members + ' members)</small></span>' +
+                    '<span style="white-space:nowrap;">' + btn('Rename', 'data-o="rename" data-id="' + o.org_id + '" data-name="' + E(o.org_name) + '"') + ' ' +
+                    btn(o.status, 'data-o="status" data-id="' + o.org_id + '" data-status="' + (active ? 'Suspended' : 'Active') + '"', active ? '#26734d' : 'var(--brand-red)') + ' ' +
+                    btn('Delete', 'data-o="del" data-id="' + o.org_id + '" data-name="' + E(o.org_name) + '"', 'var(--brand-red)') + '</span>');
+            }).join('');
+
+            $('awardList').innerHTML = awards.awards.map(function (a) {
+                return line('<span><strong>' + E(a.award_name) + '</strong> <small style="color:#666;">(' + a.required_points + ' pts)</small><br><small style="color:#666;">' + E(a.description || '') + '</small></span>' +
+                    '<span style="white-space:nowrap;">' + btn('Edit', 'data-a="edit" data-id="' + a.award_id + '" data-name="' + E(a.award_name) + '" data-pts="' + a.required_points + '" data-desc="' + E(a.description || '') + '"') + ' ' +
+                    btn('Delete', 'data-a="del" data-id="' + a.award_id + '" data-name="' + E(a.award_name) + '"', 'var(--brand-red)') + '</span>');
+            }).join('') || '<p style="color:#666;">No awards yet.</p>';
+
+            let binHtml = '';
+            Object.keys(bin.deleted).forEach(function (type) {
+                bin.deleted[type].forEach(function (r) {
+                    binHtml += line('<span><strong>' + E(r.label) + '</strong> <small style="color:#666;">(' + E(type) + ', deleted ' + E(r.deleted_at) + ')</small></span>' +
+                        btn('Restore', 'data-r="' + E(type) + '" data-id="' + r.id + '"', '#26734d'));
+                });
+            });
+            $('binList').innerHTML = binHtml || '<p style="color:#666;">The recycle bin is empty.</p>';
+
+            if (chart) chart.destroy();
+            const withPts = orgs.organizations.filter(function (o) { return o.total_points > 0; });
+            if (withPts.length) {
+                if (!$('orgShareChart')) $('shareBox').innerHTML = '<canvas id="orgShareChart" aria-label="chart"></canvas>';
+                chart = OrgCharts.doughnut('orgShareChart', withPts.map(function (o) { return o.org_name; }), withPts.map(function (o) { return o.total_points; }));
+            } else {
+                $('shareBox').innerHTML = '<p style="color:#666;font-size:0.9rem;">No points awarded yet.</p>';
+            }
+            $('pageError').textContent = '';
+        } catch (err) { $('pageError').textContent = err.message; }
+    }
+
+    async function run(fn) {
+        try { await fn(); await loadAll(); } catch (err) { alert(err.message); }
+    }
+
+    // Pending approvals
+    $('pendingList').addEventListener('click', function (e) {
+        const b = e.target.closest('button[data-act]'); if (!b) return;
+        run(function () {
+            return b.dataset.act === 'approve'
+                ? Api.put('users.php?id=' + b.dataset.id, { status: 'Active' })
+                : (confirm('Reject this account?' + CONFIRM) ? Api.del('users.php?id=' + b.dataset.id) : Promise.resolve());
+        });
+    });
+    // Users: edit / role / delete
+    $('userList').addEventListener('click', function (e) {
+        const b = e.target.closest('button[data-u]'); if (!b) return;
+        const id = b.dataset.id;
+        if (b.dataset.u === 'edit') { const n = prompt('Full name:', b.dataset.name); if (n === null) return; run(function () { return Api.put('users.php?id=' + id, { full_name: n }); }); }
+        else if (b.dataset.u === 'role') { run(function () { return Api.put('users.php?id=' + id, { role: b.dataset.role }); }); }
+        else if (confirm('Delete ' + b.dataset.name + '? This account' + CONFIRM)) { run(function () { return Api.del('users.php?id=' + id); }); }
+    });
+    // Organizations: create / rename / status / delete
+    $('orgForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        run(async function () { await Api.post('organizations.php', { org_name: $('newOrg').value }); $('newOrg').value = ''; $('orgMsg').textContent = ''; })
+            .then(function () {}, function () {});
+    });
+    $('orgList').addEventListener('click', function (e) {
+        const b = e.target.closest('button[data-o]'); if (!b) return;
+        const id = b.dataset.id;
+        if (b.dataset.o === 'rename') { const n = prompt('Organization name:', b.dataset.name); if (n === null) return; run(function () { return Api.put('organizations.php?id=' + id, { org_name: n }); }); }
+        else if (b.dataset.o === 'status') { run(function () { return Api.put('organizations.php?id=' + id, { status: b.dataset.status }); }); }
+        else if (confirm('Delete ' + b.dataset.name + '? The organization together with its members, tasks and announcements' + CONFIRM)) { run(function () { return Api.del('organizations.php?id=' + id); }); }
+    });
+    // Awards: create / edit / delete
+    $('awardForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        run(async function () {
+            await Api.post('awards.php', { award_name: $('awName').value, required_points: parseInt($('awPoints').value, 10), description: $('awDesc').value });
+            $('awardForm').reset();
+        });
+    });
+    $('awardList').addEventListener('click', function (e) {
+        const b = e.target.closest('button[data-a]'); if (!b) return;
+        const id = b.dataset.id;
+        if (b.dataset.a === 'edit') {
+            const n = prompt('Award name:', b.dataset.name); if (n === null) return;
+            const p = prompt('Required points:', b.dataset.pts); if (p === null) return;
+            const d = prompt('Description:', b.dataset.desc); if (d === null) return;
+            run(function () { return Api.put('awards.php?id=' + id, { award_name: n, required_points: parseInt(p, 10), description: d }); });
+        } else if (confirm('Delete ' + b.dataset.name + '? This award' + CONFIRM)) { run(function () { return Api.del('awards.php?id=' + id); }); }
+    });
+    // Recycle bin: restore
+    $('binList').addEventListener('click', function (e) {
+        const b = e.target.closest('button[data-r]'); if (!b) return;
+        run(function () { return Api.put('recycle.php?type=' + encodeURIComponent(b.dataset.r) + '&id=' + b.dataset.id, {}); });
+    });
+    loadAll();
+})();
+</script>
+
+</body>
+</html>

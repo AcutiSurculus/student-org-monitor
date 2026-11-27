@@ -1,0 +1,15 @@
+The Formula: Task Points = (Estimated Hours × 10) × Skill Multiplier × Impact Multiplier
+1. Base Value: Every estimated hour of work is worth a baseline of 10 points.
+2. Skill Multiplier:
+•	1.0x (General/Administrative): Standard participation like attending meetings, setting up chairs, or filling out forms.
+•	1.25x (Technical/Creative): Specialized skills tied to the student's field, such as coding for Technology, drafting lesson plans for Education, or creating financial spreadsheets for Business.
+•	1.50x (Leadership/Management): Managing a project, leading a committee, or acting as the main point of contact for an event.
+3. Impact Multiplier:
+•	1.0x (Internal Organization): The task only affects the specific club members (e.g., a chess club internal practice match).
+•	1.25x (Department Level): The task affects an entire department, whether it is a School of Business seminar, a School of Education workshop, or a School of Technology bootcamp.
+•	1.50x (Campus-Wide): High-visibility tasks that impact the entire student body (e.g., Intramurals, SIGLAKAS, or graduation events).
+Example Calculation (2x5 Tarpaulin Printing):
+•	Time: 3 Hours of layout and printing coordination (30 Base Points)
+•	Skill: Graphic Design (1.25x Technical/Creative)
+•	Impact: Department Event (1.25x impacts a specific School)
+•	Calculation: 30 × 1.25 × 1.25 = 46.8 (Rounded to 50 Points)

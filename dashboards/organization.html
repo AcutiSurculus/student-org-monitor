@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Org Monitor - MCC</title>
+    <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+   <nav class="top-nav">
+        <div style="display: flex; align-items: center;">
+            <a href="javascript:history.back()" style="color: white; text-decoration: none; margin-right: 15px; font-size: 1.2rem;">&#8592;</a>
+            <a class="nav-brand brand-lockup" href="#" onclick="window.location.href=localStorage.getItem('activeDashboard') || 'student.html'; return false;"><img class="brand-logo" src="../assets/mcc-logo.png" alt=""><span>MCC Org Monitor</span></a>
+        </div>
+        <div class="nav-links">
+            <a href="#" onclick="window.location.href=localStorage.getItem('activeDashboard') || 'student.html'">Dashboard</a>
+            <a href="tasks.html">Tasks</a>
+            <a href="#" class="notification-btn" id="navNotification">
+                🔔 <span class="badge" id="navBadge" style="display: none;">0</span>
+            </a>
+            <a href="../index.html" class="logout-btn" id="logoutBtn">Logout</a>
+        </div>
+    </nav>
+    <script src="../assets/js/api.js"></script>
+    <script src="../assets/js/nav.js"></script>
+
+<div class="container">
+    <div style="margin-bottom: 20px;">
+        <h2 id="orgTitle">Organization</h2>
+        <p style="color: #666;">Internal Organization Hub</p>
+    </div>
+    <p id="pageError" style="color: var(--brand-red); font-weight: bold;"></p>
+
+    <div class="card">
+        <h3>Overview</h3>
+        <div style="display: flex; justify-content: space-between; margin-top: 15px;">
+            <div class="text-center"><h2 id="mCount" style="color: var(--brand-navy);">-</h2><p style="font-size: 0.85rem;">Active Members</p></div>
+            <div class="text-center"><h2 id="mRank" style="color: #26734d;">-</h2><p style="font-size: 0.85rem;">Campus Rank</p></div>
+            <div class="text-center"><h2 id="mPoints" style="color: var(--brand-navy);">-</h2><p style="font-size: 0.85rem;">Total Points</p></div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Internal Leaderboard</h3>
+        <p style="font-size: 0.85rem; color: #666; margin-bottom: 15px;">Top contributors (visible to members of this organization only).</p>
+        <div id="leaderboard"></div>
+        <div style="position:relative;height:200px;margin-top:15px;"><canvas id="topContributorsChart" aria-label="chart"></canvas></div>
+    </div>
+
+    <div class="card">
+        <h3>Announcements</h3>
+        <form id="annForm" style="display:none;margin-bottom:15px;">
+            <div class="form-group"><input id="annTitle" class="form-control" placeholder="Title" maxlength="150" required></div>
+            <div class="form-group"><textarea id="annContent" class="form-control" rows="3" placeholder="Write an announcement..." required></textarea></div>
+            <p id="annMsg" style="font-weight:bold;"></p>
+            <button type="submit" class="btn-primary">Post Announcement</button>
+        </form>
+        <div id="annList"><p style="color:#666;">Loading...</p></div>
+    </div>
+
+    <div class="card">
+        <h3>Member Directory</h3>
+        <div id="directory" style="margin-top: 15px;"></div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="../assets/js/chart-component.js"></script>
+<script>
+(async function () {
+    const user = await Api.requireUser(['Student', 'Officer']);
+    if (!user) return;
+    document.getElementById('orgTitle').textContent = user.org_name || 'Organization';
+
+    // ---- Announcements: CRUD (officers write; everyone in the organization reads) ----
+    const E = Api.esc;
+    const annList = document.getElementById('annList');
+    const isOfficer = user.role === 'Officer';
+    if (isOfficer) document.getElementById('annForm').style.display = 'block';
+    const abtn = function (label, attrs, color) { return '<button ' + attrs + ' style="background:none;border:none;cursor:pointer;font-weight:bold;font-size:0.85rem;color:' + (color || 'var(--brand-navy)') + ';">' + label + '</button>'; };
+
+    async function loadAnnouncements() {
+        try {
+            const d = await Api.get('announcements.php');
+            annList.innerHTML = d.announcements.length ? d.announcements.map(function (a) {
+                return '<div style="border-bottom:1px solid #eee;padding-bottom:10px;margin-bottom:10px;">' +
+                    '<p><strong>' + E(a.title) + '</strong></p>' +
+                    '<p style="font-size:0.9rem;color:#555;white-space:pre-line;">' + E(a.content) + '</p>' +
+                    '<p style="font-size:0.75rem;color:#666;">' + E(a.posted_by) + ' - ' + E(a.date_posted) + '</p>' +
+                    (isOfficer ? '<p>' + abtn('Edit', 'data-a="edit" data-id="' + a.announcement_id + '" data-title="' + E(a.title) + '" data-content="' + E(a.content) + '"') + ' ' +
+                        abtn('Delete', 'data-a="del" data-id="' + a.announcement_id + '" data-title="' + E(a.title) + '"', 'var(--brand-red)') + '</p>' : '') + '</div>';
+            }).join('') : '<p style="color:#666;">No announcements yet.</p>';
+        } catch (err) { annList.innerHTML = '<p style="color:var(--brand-red);">' + E(err.message) + '</p>'; }
+    }
+    async function annAct(fn) { try { await fn(); await loadAnnouncements(); } catch (err) { alert(err.message); } }
+
+    document.getElementById('annForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        annAct(async function () {
+            await Api.post('announcements.php', { title: document.getElementById('annTitle').value, content: document.getElementById('annContent').value });
+            e.target.reset();
+        });
+    });
+    annList.addEventListener('click', function (e) {
+        const b = e.target.closest('button[data-a]'); if (!b) return;
+        const id = b.dataset.id;
+        if (b.dataset.a === 'edit') {
+            const t = prompt('Title:', b.dataset.title); if (t === null) return;
+            const c = prompt('Announcement text:', b.dataset.content); if (c === null) return;
+            annAct(function () { return Api.put('announcements.php?id=' + id, { title: t, content: c }); });
+        } else if (confirm('Delete "' + b.dataset.title + '"? It will be hidden from the system but kept in the database.')) {
+            annAct(function () { return Api.del('announcements.php?id=' + id); });
+        }
+    });
+    loadAnnouncements();
+    try {
+        const [stats, members] = await Promise.all([Api.get('stats.php'), Api.get('members.php')]);
+        if (stats.org) {
+            document.getElementById('mCount').textContent = stats.org.members;
+            document.getElementById('mRank').textContent = '#' + stats.org.campus_rank;
+            document.getElementById('mPoints').textContent = stats.org.total_points.toLocaleString();
+        }
+        const students = members.members.filter(function (m) { return m.role === 'Student'; });
+        document.getElementById('leaderboard').innerHTML = students.slice(0, 5).map(function (m, i) {
+            return '<div style="border-bottom: 1px solid #eee; padding-bottom: 8px; margin-bottom: 8px; display: flex; justify-content: space-between;">' +
+                '<span>' + (i + 1) + '. ' + Api.esc(m.full_name) + '</span><strong style="color: var(--brand-navy);">' + m.points + ' pts</strong></div>';
+        }).join('') || '<p style="color:#666;">No members yet.</p>';
+        const top = students.slice(0, 5);
+        if (top.length) {
+            OrgCharts.bar('topContributorsChart', top.map(function (m) { return m.full_name; }), top.map(function (m) { return m.points; }), { label: 'Points', horizontal: true });
+        }
+        document.getElementById('directory').innerHTML = members.members.map(function (m) {
+            const bg = m.role === 'Officer' ? '#26734d' : 'var(--brand-navy)';
+            return '<p style="display: flex; justify-content: space-between; margin-bottom: 10px;"><strong>' + Api.esc(m.full_name) +
+                '</strong><span style="font-size: 0.8rem; background-color: ' + bg + '; color: white; padding: 2px 6px; border-radius: 4px;">' +
+                (m.role === 'Officer' ? 'Adviser / Officer' : 'Member') + '</span></p>';
+        }).join('');
+    } catch (err) {
+        document.getElementById('pageError').textContent = err.message;
+    }
+})();
+</script>
+
+</body>
+</html>

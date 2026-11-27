@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Org Monitor - MCC</title>
+    <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+   <nav class="top-nav">
+        <div style="display: flex; align-items: center;">
+            <a href="javascript:history.back()" style="color: white; text-decoration: none; margin-right: 15px; font-size: 1.2rem;">&#8592;</a>
+            <a class="nav-brand brand-lockup" href="#" onclick="window.location.href=localStorage.getItem('activeDashboard') || 'student.html'; return false;"><img class="brand-logo" src="../assets/mcc-logo.png" alt=""><span>MCC Org Monitor</span></a>
+        </div>
+        <div class="nav-links">
+            <a href="#" onclick="window.location.href=localStorage.getItem('activeDashboard') || 'student.html'">Dashboard</a>
+            <a href="tasks.html">Tasks</a>
+            <a href="#" class="notification-btn" id="navNotification">
+                🔔 <span class="badge" id="navBadge" style="display: none;">0</span>
+            </a>
+            <a href="../index.html" class="logout-btn" id="logoutBtn">Logout</a>
+        </div>
+    </nav>
+    <script src="../assets/js/api.js"></script>
+    <script src="../assets/js/nav.js"></script>
+<div class="container">
+    <div style="margin-bottom: 20px;">
+        <h2 id="orgTitle">Organization</h2>
+        <button class="btn-primary" style="margin-top: 10px; padding: 8px; font-size: 0.9rem;" onclick="window.location.href='organization.html'">Enter Organization Hub</button>
+    </div>
+    <p id="pageError" style="color: var(--brand-red); font-weight: bold;"></p>
+
+    <div class="card">
+        <h3>Organization Performance</h3>
+        <p>Campus Rank: <strong id="rank">-</strong></p>
+        <h1 id="orgPoints" style="color: var(--brand-navy); font-size: 2.5rem; margin-top: 10px;">0</h1>
+        <p>Total Combined Points</p>
+    </div>
+
+    <div class="card">
+        <h3>Submission Status</h3>
+        <p style="font-size: 0.85rem; color: #666;">Member submissions in your organization.</p>
+        <div id="chartBox" style="position:relative;height:240px;margin-top:15px;"><canvas id="submissionChart" aria-label="chart"></canvas></div>
+    </div>
+
+    <div class="card">
+        <h3>Pending Task Approvals</h3>
+        <div id="pendingList"><p style="color:#666;">Loading...</p></div>
+    </div>
+
+    <div class="card">
+        <h3>Manage Activities</h3>
+        <button id="toggleForm" class="btn-primary" style="background-color: var(--brand-red);">+ Create New Assignment</button>
+        <form id="taskForm" style="display:none; margin-top: 15px;">
+            <div class="form-group"><label for="tTitle">Task Title</label><input id="tTitle" class="form-control" maxlength="150" required></div>
+            <div class="form-group"><label for="tDesc">Description</label><textarea id="tDesc" class="form-control" rows="3"></textarea></div>
+            <div class="form-group"><label for="tDue">Due Date</label><input id="tDue" type="date" class="form-control" required></div>
+            <div class="form-group"><label for="tHours">Estimated Hours</label><input id="tHours" type="number" min="0.5" max="100" step="0.5" class="form-control" required></div>
+            <div class="form-group"><label for="tSkill">Skill Level</label>
+                <select id="tSkill" class="form-control" style="background-color: white;">
+                    <option value="1">General / Administrative (1.0x)</option>
+                    <option value="1.25">Technical / Creative (1.25x)</option>
+                    <option value="1.5">Leadership / Management (1.5x)</option>
+                </select></div>
+            <div class="form-group"><label for="tImpact">Impact</label>
+                <select id="tImpact" class="form-control" style="background-color: white;">
+                    <option value="1">Internal Organization (1.0x)</option>
+                    <option value="1.25">Department Level (1.25x)</option>
+                    <option value="1.5">Campus-Wide (1.5x)</option>
+                </select></div>
+            <p style="font-weight:bold;color:var(--brand-navy);">Points per member: <span id="preview">0</span></p>
+            <p id="formMsg" style="font-weight:bold;"></p>
+            <button type="submit" class="btn-primary">Assign to All Members</button>
+        </form>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="../assets/js/chart-component.js"></script>
+<script>
+(async function () {
+    const user = await Api.requireUser(['Officer']);
+    if (!user) return;
+    document.getElementById('orgTitle').textContent = user.org_name || 'Organization';
+    const $ = function (id) { return document.getElementById(id); };
+    let chart = null;
+
+    async function loadStats() {
+        const s = await Api.get('stats.php');
+        $('rank').textContent = s.org ? '#' + s.org.campus_rank : '-';
+        $('orgPoints').textContent = s.org ? s.org.total_points.toLocaleString() : '0';
+        const c = s.submission_counts;
+        if (chart) chart.destroy();
+        if (c.Approved + c.Pending + c.Rejected === 0) {
+            $('chartBox').innerHTML = '<p style="color:#666;font-size:0.9rem;">No submissions yet.</p>';
+        } else {
+            chart = OrgCharts.doughnut('submissionChart', ['Approved', 'Pending', 'Rejected'], [c.Approved, c.Pending, c.Rejected],
+                { colors: [OrgCharts.colors.green, OrgCharts.colors.gold, OrgCharts.colors.red] });
+        }
+    }
+
+    async function loadPending() {
+        const d = await Api.get('submissions.php?status=Pending');
+        $('pendingList').innerHTML = d.submissions.length ? d.submissions.map(function (s) {
+            const href = /^https?:/i.test(s.file_url || '') ? s.file_url : Api.root + (s.file_url || '');
+            return '<div style="border-bottom: 1px solid #eee; padding-bottom: 10px; margin-bottom: 10px;">' +
+                '<p><strong>' + Api.esc(s.full_name) + '</strong></p>' +
+                '<p style="font-size: 0.85rem; color: #666;">Task: ' + Api.esc(s.title) + ' (' + s.points + ' pts)</p>' +
+                '<p style="font-size:0.85rem;"><a href="' + Api.esc(href) + '" target="_blank" rel="noopener">View submitted work</a></p>' +
+                '<div style="display: flex; gap: 10px; margin-top: 5px;">' +
+                '<button class="btn-primary" data-id="' + s.submission_id + '" data-action="approve" style="flex: 1; padding: 8px;">Approve</button>' +
+                '<button class="btn-secondary" data-id="' + s.submission_id + '" data-action="reject" style="flex: 1; padding: 8px; margin-top: 10px;">Reject</button></div></div>';
+        }).join('') : '<p style="color:#666;">No pending submissions.</p>';
+    }
+
+    async function refresh() {
+        try { await Promise.all([loadStats(), loadPending()]); }
+        catch (err) { $('pageError').textContent = err.message; }
+    }
+
+    $('pendingList').addEventListener('click', async function (e) {
+        const b = e.target.closest('button[data-id]');
+        if (!b) return;
+        b.disabled = true;
+        try { await Api.put('submissions.php?id=' + b.dataset.id, { action: b.dataset.action }); await refresh(); }
+        catch (err) { alert(err.message); b.disabled = false; }
+    });
+
+    // Create-task form
+    $('toggleForm').addEventListener('click', function () {
+        const f = $('taskForm');
+        f.style.display = f.style.display === 'none' ? 'block' : 'none';
+    });
+    function preview() {   // same formula as the backend (display only; the server is the authority)
+        const raw = +(parseFloat($('tHours').value || 0) * 10 * parseFloat($('tSkill').value) * parseFloat($('tImpact').value)).toFixed(4);
+        $('preview').textContent = Math.ceil(raw / 5) * 5;
+    }
+    ['tHours', 'tSkill', 'tImpact'].forEach(function (id) { $(id).addEventListener('input', preview); });
+
+    $('taskForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const msg = $('formMsg');
+        msg.style.color = '#666'; msg.textContent = 'Saving...';
+        try {
+            const r = await Api.post('tasks.php', {
+                title: $('tTitle').value, description: $('tDesc').value, due_date: $('tDue').value,
+                estimated_hours: parseFloat($('tHours').value),
+                skill_multiplier: parseFloat($('tSkill').value), impact_multiplier: parseFloat($('tImpact').value)
+            });
+            msg.style.color = '#26734d'; msg.textContent = 'Task created: ' + r.points + ' points per member.';
+            $('taskForm').reset(); preview();
+        } catch (err) { msg.style.color = 'var(--brand-red)'; msg.textContent = err.message; }
+    });
+    refresh();
+})();
+</script>
+
+</body>
+</html>

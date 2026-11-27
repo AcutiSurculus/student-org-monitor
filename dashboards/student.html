@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Org Monitor - MCC</title>
+    <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+   <nav class="top-nav">
+        <div style="display: flex; align-items: center;">
+            <a href="javascript:history.back()" style="color: white; text-decoration: none; margin-right: 15px; font-size: 1.2rem;">&#8592;</a>
+            <a class="nav-brand brand-lockup" href="#" onclick="window.location.href=localStorage.getItem('activeDashboard') || 'student.html'; return false;"><img class="brand-logo" src="../assets/mcc-logo.png" alt=""><span>MCC Org Monitor</span></a>
+        </div>
+        <div class="nav-links">
+            <a href="#" onclick="window.location.href=localStorage.getItem('activeDashboard') || 'student.html'">Dashboard</a>
+            <a href="tasks.html">Tasks</a>
+            <a href="#" class="notification-btn" id="navNotification">
+                🔔 <span class="badge" id="navBadge" style="display: none;">0</span>
+            </a>
+            <a href="../index.html" class="logout-btn" id="logoutBtn">Logout</a>
+        </div>
+    </nav>
+    <script src="../assets/js/api.js"></script>
+    <script src="../assets/js/nav.js"></script>
+
+<div class="container">
+    <div style="margin-bottom: 20px;">
+        <h2 id="welcome">Welcome back!</h2>
+        <p id="orgName" style="color: #666;"></p>
+        <button class="btn-primary" style="margin-top: 10px; padding: 8px; font-size: 0.9rem;" onclick="window.location.href='organization.html'">Enter Organization Hub</button>
+    </div>
+    <p id="pageError" style="color: var(--brand-red); font-weight: bold;"></p>
+
+    <div class="card">
+        <h3>Award Qualification Status</h3>
+        <p style="font-size: 0.9rem; margin-bottom: 10px; color: #666;">Progress toward graduation awards</p>
+        <div id="awardBars"><p style="color:#666;">Loading...</p></div>
+        <button class="btn-secondary" style="margin-top: 15px; padding: 8px;" onclick="window.location.href='awards.html'">View Full Analysis</button>
+    </div>
+
+    <div class="card">
+        <h3>My Stats</h3>
+        <h1 id="totalPoints" style="color: var(--brand-navy); font-size: 2.5rem;">0</h1>
+        <p>Total Points Earned</p>
+        <p style="font-size:0.85rem;color:#666;margin-top:15px;"><strong>Points Growth</strong></p>
+        <div id="myPointsBox" style="position:relative;height:220px;margin-top:15px;"><canvas id="myPointsChart" aria-label="chart"></canvas></div>
+    </div>
+
+    <div class="card">
+        <h3>Active Tasks</h3>
+        <div id="activeTasks"><p style="color:#666;">Loading...</p></div>
+    </div>
+
+    <div class="card">
+        <h3>Campus Leaderboard</h3>
+        <div id="campusList"></div>
+        <div style="position:relative;height:220px;margin-top:15px;"><canvas id="campusChart" aria-label="chart"></canvas></div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="../assets/js/chart-component.js"></script>
+<script>
+(async function () {
+    const user = await Api.requireUser(['Student']);
+    if (!user) return;
+    document.getElementById('welcome').textContent = 'Welcome back, ' + user.full_name.split(' ')[0] + '!';
+    document.getElementById('orgName').textContent = user.org_name || '';
+    try {
+        const [stats, awards, tasks, orgs] = await Promise.all([
+            Api.get('stats.php'), Api.get('awards.php'), Api.get('tasks.php'), Api.get('organizations.php')
+        ]);
+
+        document.getElementById('totalPoints').textContent = stats.total_points.toLocaleString();
+
+        document.getElementById('awardBars').innerHTML = awards.predictions.map(function (p, i) {
+            const color = i === 0 ? '' : 'background-color: var(--brand-gold);';
+            return '<p style="font-size: 0.8rem; font-weight: bold; margin-bottom: 3px; color: var(--brand-navy);">' +
+                Api.esc(p.award_name) + ' (' + p.progress + '%)</p>' +
+                '<div class="progress-bar-bg" style="margin-bottom: 10px; height: 10px;"><div class="progress-fill" style="width: ' +
+                p.progress + '%; ' + color + '"></div></div>';
+        }).join('');
+
+        const open = tasks.tasks.filter(function (t) { return !t.submission_status || t.submission_status === 'Rejected'; });
+        document.getElementById('activeTasks').innerHTML = open.length ? open.slice(0, 3).map(function (t) {
+            return '<div style="border-bottom: 1px solid #eee; padding-bottom: 10px; margin-bottom: 10px;">' +
+                '<p><strong>' + Api.esc(t.title) + '</strong></p>' +
+                '<p style="font-size: 0.85rem; color: #666;">Due: ' + Api.esc(t.due_date) + ' | ' + t.points + ' Points' +
+                (t.submission_status === 'Rejected' ? ' | <span style="color:var(--brand-red);">Rejected - resubmit</span>' : '') + '</p>' +
+                '<button class="btn-primary" onclick="window.location.href=\'tasks.html\'">Submit Work</button></div>';
+        }).join('') : '<p style="color:#666;">No active tasks right now.</p>';
+
+        document.getElementById('campusList').innerHTML = orgs.organizations.map(function (o, i) {
+            return '<p>' + (i + 1) + '. ' + Api.esc(o.org_name) + ' - ' + o.total_points.toLocaleString() + ' pts</p>';
+        }).join('');
+        OrgCharts.bar('campusChart', orgs.organizations.map(function (o) { return o.org_name; }),
+                      orgs.organizations.map(function (o) { return o.total_points; }), { label: 'Points' });
+
+        if (stats.history.values.length) {
+            OrgCharts.line('myPointsChart', stats.history.labels, stats.history.values, { label: 'Total points' });
+        } else {
+            document.getElementById('myPointsBox').innerHTML = '<p style="color:#666;font-size:0.9rem;">No approved submissions yet. Your points chart appears after your first approved task.</p>';
+        }
+    } catch (err) {
+        document.getElementById('pageError').textContent = err.message;
+    }
+})();
+</script>
+
+</body>
+</html>
